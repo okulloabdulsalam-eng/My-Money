@@ -56,7 +56,7 @@ function debtCard(d){const t=today(),st=C.debtStatus(d,t),rem=C.remaining(d),pay
  <div>${money(d.amount)} total · <b>${money(rem)} remaining</b></div>${bar(C.percentPaid(d),st.key==='overdue'?'bad':'')}<small>${Math.round(C.percentPaid(d))}% paid · due ${d.due||'—'}${pay&&rem?' · estimated payoff '+pay:''}</small>
  ${d.note?`<p>${esc(d.note)}</p>`:''}${d.plan!=='Lump sum'?`<small>${d.plan} installments of ${money(d.inst)}, next ${d.next||'—'}</small>`:''}
  <div class="row"><button class="primary" data-a="pay" data-id="${d.id}" ${rem?'':'disabled'}>Add payment</button><button data-a="full" data-id="${d.id}" ${rem?'':'disabled'}>${isOwe?'Mark as paid':'Mark as received'}</button>
- <button class="ghost" data-a="hist" data-id="${d.id}">${open?'Hide':'Show'} payments (${d.payments.length})</button>${getOne('files',d.id)?`<button class="ghost" data-a="viewatt" data-id="${d.id}">View agreement</button><button class="danger" data-a="delatt" data-id="${d.id}">Remove agreement</button>`:`<button class="ghost" data-a="attach" data-id="${d.id}">Attach agreement</button>`}<button class="danger" data-a="deldebt" data-id="${d.id}">Delete debt</button></div>
+ <button class="ghost" data-a="hist" data-id="${d.id}">${open?'Hide':'Show'} payments (${d.payments.length})</button>${getOne('files',d.id)?`<button class="ghost" data-a="viewatt" data-id="${d.id}">View agreement</button><button class="danger" data-a="delatt" data-id="${d.id}">Remove agreement</button>`:`<button class="ghost" data-a="attach" data-id="${d.id}">Attach agreement</button>`}<button class="ghost" data-a="adddebt" data-id="${d.id}">Edit debt</button><button class="danger" data-a="deldebt" data-id="${d.id}">Delete debt</button></div>
  ${open?(d.payments.length?d.payments.map(p=>`<div class="row"><span>${p.date} · ${money(p.amount)} · ${p.method}${p.note?' · '+esc(p.note):''}</span><button class="ghost" data-a="editpay" data-id="${d.id}" data-x="${p.id}">Edit payment</button><button class="danger" data-a="delpay" data-id="${d.id}" data-x="${p.id}">Delete payment</button></div>`).join(''):empty('No payments yet.')):''}</div>`}
 function debts(){const t=today(),all=owe(S.dir),st=d=>C.debtStatus(d,t).key,ord={overdue:0,active:1,paid:2},
  srt={due:(a,b)=>(a.due||'9').localeCompare(b.due||'9'),amount:(a,b)=>C.remaining(b)-C.remaining(a),person:(a,b)=>a.person.localeCompare(b.person),status:(a,b)=>ord[st(a)]-ord[st(b)]},
@@ -74,7 +74,7 @@ function invest(){return`<div class="seg">${Object.keys(C.PERIOD_DAYS).map(p=>`<
  <div>Invested ${money(P)} · Expected profit (${S.dur.toLowerCase()}) <b class="grn">▲ ${money(pr)}</b> · Total value ${money(P+pr)}</div>
  <small>${i.rate}% a year, ${i.rtype} · ${i.start} → ${i.maturity} · Received so far: ${money(i.actual)} (expected by now ${money(C.profit(P,i.rate,i.rtype,Math.max(0,C.daysBetween(i.start,today()))/365))})</small>
  ${(i.moves||[]).map(m=>`<br><small>${m.date} ${m.type} ${money(m.amount)}</small>`).join('')}
- <div class="row"><button class="primary" data-a="topup" data-id="${i.id}">Add top-up</button><button data-a="withdraw" data-id="${i.id}">Add withdrawal</button><button class="danger" data-a="delinv" data-id="${i.id}">Delete investment</button></div></div>`}).join(''):empty('No investments yet. Tap + to add one.')}`}
+ <div class="row"><button class="primary" data-a="topup" data-id="${i.id}">Add top-up</button><button data-a="withdraw" data-id="${i.id}">Add withdrawal</button><button class="ghost" data-a="addinv_" data-id="${i.id}">Edit investment</button><button class="danger" data-a="delinv" data-id="${i.id}">Delete investment</button></div></div>`}).join(''):empty('No investments yet. Tap + to add one.')}`}
 function money_(){const net=C.monthlyNet(S.d.txns);
  return`<div class="card"><h2>Accounts</h2>${S.d.accounts.map(a=>`<div class="row"><span style="flex:1">${esc(a.name)} (${a.kind})</span><b>${money(a.balance)}</b><button class="danger" data-a="delacc" data-id="${a.id}">Delete account</button></div>`).join('')||empty('Add a cash, bank or mobile money account.')}<div class="row"><button data-a="addacc">Add account</button></div></div>
  <div class="card"><h2>Expected savings</h2><div class="seg">${['Week','Month','Year'].map(p=>`<button data-a="sp" data-id="${p}" aria-pressed="${S.sp===p}">1 ${p.toLowerCase()}</button>`).join('')}</div><div class="big ${net<0?'red':'grn'}">${money(C.projectSavings(net,S.sp))}</div><small>Based on recurring monthly income minus recurring expenses.</small></div>
@@ -87,7 +87,7 @@ function settings(){const s=S.set,off=!navigator.onLine;
  <label>Theme<select id="theme">${['auto','light','dark'].map(p=>`<option${p===s.theme?' selected':''}>${p}</option>`).join('')}</select></label>
  <label><input type="checkbox" id="sample" style="display:inline;width:auto;min-height:0" ${s.sample?'checked':''}> Show sample data</label></div>
  <div class="card"><h2>Backup</h2><small>${s.lastBackup?'Last backup: '+s.lastBackup.slice(0,10):'No backup yet'}</small><div class="row"><button class="primary" data-a="backup">Download backup</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json" hidden></div>
- <div class="card"><h2>Firebase (optional)</h2><label>Firebase config (JSON)<textarea id="fbcfg" rows="4" style="width:100%">${esc(s.fb)}</textarea><small>Paste once, e.g. {"apiKey":"…","authDomain":"…","projectId":"…","appId":"…"}</small></label>
+ <div class="card"><h2>Firebase (optional)</h2><label>Firebase config<textarea id="fbcfg" rows="4" style="width:100%">${esc(s.fb)}</textarea><small>Paste the firebaseConfig block from the Firebase console, once.</small></label>
  <div class="row"><button data-a="fbsave">Save config</button><button data-a="fbup" ${off||!s.fb?'disabled':''}>Upload to Firebase</button><button data-a="fbdown" ${off||!s.fb?'disabled':''}>Restore from Firebase</button></div>${off?'<small>You are offline. Connect to the internet to use Firebase.</small>':''}</div>`}
 const VIEWS={home,debts,invest,money:money_,settings},TABS={home:'🏠 Home',debts:'🤝 Debts',invest:'📈 Invest',money:'💰 Money',settings:'⚙ Settings'};
 function render(){document.documentElement.dataset.theme=S.set.theme==='auto'?'':S.set.theme;
@@ -100,10 +100,11 @@ const A={
  tab:id=>{S.tab=id;render()},dir:id=>{S.dir=id;render()},dur:id=>{S.dur=id;render()},sp:id=>{S.sp=id;render()},hist:id=>{S.open=S.open===id?null:id;render()},
  reminders:()=>{const r=reminders();const d=document.createElement('dialog');d.innerHTML=`<h2>Reminders</h2>${r.map(x=>`<p>${x.t}</p>`).join('')||empty('You are all caught up.')}<button class="primary">Close</button>`;document.body.append(d);d.showModal();d.querySelector('button').onclick=()=>{d.close();d.remove()}},
  fab:()=>({home:A.addtx,money:A.addtx,debts:A.adddebt,invest:A.addinv})[S.tab]?.(),
- adddebt:()=>form(S.dir==='owe'?'I borrowed money':'I lent money',[{k:'person',l:'Person',r:1},{k:'amount',l:'Amount',t:'number',r:1},dateF('Borrowed','')&&{k:'borrowed',l:'Date borrowed',t:'date',v:today(),r:1},{k:'due',l:'Due date',t:'date',r:1},{k:'note',l:'Purpose / note'},
-  {k:'plan',l:'Repayment plan',t:'select',o:['Lump sum','Weekly','Monthly']},{k:'inst',l:'Installment amount',t:'number',h:'Only for weekly or monthly plans.'},{k:'next',l:'Next installment date',t:'date'},{k:'remind',l:'Remind me (days before due)',t:'number',v:3}],
+ adddebt:id=>{const e=typeof id==='string'?getOne('debts',id):null;return form(e?'Edit debt':S.dir==='owe'?'I borrowed money':'I lent money',[{k:'person',l:'Person',r:1,v:e?.person},{k:'amount',l:'Amount',t:'number',r:1,v:e?.amount},{k:'borrowed',l:'Date borrowed',t:'date',v:e?.borrowed||today(),r:1},{k:'due',l:'Due date',t:'date',r:1,v:e?.due},{k:'note',l:'Purpose / note',v:e?.note},
+  {k:'plan',l:'Repayment plan',t:'select',o:['Lump sum','Weekly','Monthly'],v:e?.plan},{k:'inst',l:'Installment amount',t:'number',h:'Only for weekly or monthly plans.',v:e?.inst},{k:'next',l:'Next installment date',t:'date',v:e?.next},{k:'remind',l:'Remind me (days before due)',t:'number',v:e?.remind??3}],
   async v=>{if(v.due<v.borrowed)return'Due date cannot be before the borrowed date.';if(v.plan!=='Lump sum'&&(!v.inst||!v.next))return'Enter the installment amount and next date.';
-   await put('debts',{id:uid(),dir:S.dir,...v,payments:[]});toast('Debt with '+v.person+' saved.')},'Add debt'),
+   if(e&&v.amount<C.paidTotal(e))return`Amount cannot be less than the ${money(C.paidTotal(e))} already paid.`;
+   await put('debts',{id:e?.id||uid(),dir:e?.dir||S.dir,...v,payments:e?.payments||[]});toast(`Debt with ${v.person} ${e?'updated':'saved'}.`)},e?'Save debt':'Add debt')},
  pay:id=>payForm(getOne('debts',id)),
  editpay:(id,x)=>payForm(getOne('debts',id),x),
  delpay:async(id,x)=>{const d=getOne('debts',id),p=d.payments.find(q=>q.id===x),old=structuredClone(d);d.payments=d.payments.filter(q=>q.id!==x);await put('debts',d);render();toast('Payment deleted.',async()=>{await put('debts',old);render()})},
@@ -114,9 +115,9 @@ const A={
  person:id=>{S.person=id||null;render()},
  deldebt:id=>remove('debts',getOne('debts',id),'Debt'),
  addinv:()=>A.addinv_(),
- addinv_:()=>form('New investment',[{k:'name',l:'Name or place',r:1},{k:'amount',l:'Amount invested',t:'number',r:1},{k:'start',l:'Start date',t:'date',v:today(),r:1},{k:'maturity',l:'Maturity date',t:'date',r:1},{k:'rate',l:'Expected return % per year',t:'number',r:1},
-  {k:'rtype',l:'Return type',t:'select',o:['simple','compound'],h:'Simple: profit is the same every year. Compound: profit is added to your money and earns profit too.'},{k:'risk',l:'Risk level',t:'select',o:['low','medium','high']},{k:'actual',l:'Return received so far',t:'number'}],
-  async v=>{if(v.maturity<v.start)return'Maturity date cannot be before the start date.';await put('investments',{id:uid(),...v,moves:[]});toast(v.name+' saved.')},'Add investment'),
+ addinv_:id=>{const e=typeof id==='string'?getOne('investments',id):null;return form(e?'Edit investment':'New investment',[{k:'name',l:'Name or place',r:1,v:e?.name},{k:'amount',l:'Amount invested (first deposit)',t:'number',r:1,v:e?.amount},{k:'start',l:'Start date',t:'date',v:e?.start||today(),r:1},{k:'maturity',l:'Maturity date',t:'date',r:1,v:e?.maturity},{k:'rate',l:'Expected return % per year',t:'number',r:1,v:e?.rate},
+  {k:'rtype',l:'Return type',t:'select',o:['simple','compound'],v:e?.rtype,h:'Simple: profit is the same every year. Compound: profit is added to your money and earns profit too.'},{k:'risk',l:'Risk level',t:'select',o:['low','medium','high'],v:e?.risk},{k:'actual',l:'Return received so far',t:'number',v:e?.actual}],
+  async v=>{if(v.maturity<v.start)return'Maturity date cannot be before the start date.';await put('investments',{id:e?.id||uid(),...v,moves:e?.moves||[]});toast(`${v.name} ${e?'updated':'saved'}.`)},e?'Save investment':'Add investment')},
  topup:id=>move(id,'top-up'),withdraw:id=>move(id,'withdrawal'),delinv:id=>remove('investments',getOne('investments',id),'Investment'),
  addtx:()=>S.d.accounts.length?form('Income or expense',[{k:'type',l:'Type',t:'select',o:['expense','income']},{k:'amount',l:'Amount',t:'number',r:1},{k:'cat',l:'Category',t:'select',o:CATS},{k:'acc',l:'Account',t:'select',o:S.d.accounts.map(a=>a.name)},dateF('Date'),{k:'rec',l:'Repeats',t:'select',o:['One-off','Every month']}],
   async v=>{const a=S.d.accounts.find(a=>a.name===v.acc);if(v.type==='expense'&&v.amount>a.balance)return`Not enough in ${a.name} (${money(a.balance)}).`;
@@ -131,7 +132,7 @@ const A={
  delgoal:id=>remove('goals',getOne('goals',id),'Goal'),
  backup:async()=>{const o=await B.exportAll();B.download(o);S.set.lastBackup=o.date;await put('settings',S.set);render();toast('Backup downloaded.')},
  restore:()=>$('#file').click(),
- fbsave:async()=>{try{JSON.parse($('#fbcfg').value)}catch{return toast('That config is not valid JSON.')}S.set.fb=$('#fbcfg').value;await put('settings',S.set);render();toast('Firebase config saved.')},
+ fbsave:async()=>{try{B.parseConfig($('#fbcfg').value)}catch{return toast('That config could not be read. Paste the firebaseConfig block from Firebase.')}S.set.fb=$('#fbcfg').value;await put('settings',S.set);render();toast('Firebase config saved.')},
  fbup:async b=>{toast('Uploading…');try{await B.upload(S.set.fb);toast('Uploaded to Firebase.')}catch(e){toast('Upload failed: '+e.message)}},
  fbdown:async()=>{toast('Downloading…');try{confirmRestore(await B.download_fb(S.set.fb))}catch(e){toast('Restore failed: '+e.message)}}};
 function payForm(d,pid){const p=d.payments.find(x=>x.id===pid);

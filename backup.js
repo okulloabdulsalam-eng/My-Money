@@ -9,8 +9,11 @@ export const summary=o=>DATA.filter(s=>s!=='settings'&&s!=='files').map(s=>`${(o
 export async function restore(o){for(const s of DATA){await DB.clear(s);for(const v of o[s]||[])await DB.put(s,v)}}
 // Firebase is loaded on demand from Google's CDN, so the app itself never needs it.
 const CDN='https://www.gstatic.com/firebasejs/10.12.2/';
+/** Accepts strict JSON or the JS object Firebase shows (unquoted keys, 'const x =' prefix, trailing commas). */
+export function parseConfig(t){const m=String(t).match(/\{[\s\S]*\}/);if(!m)throw Error('No config found');
+ return JSON.parse(m[0].replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g,'$1"$2":').replace(/'/g,'"').replace(/,\s*\}/g,'}'))}
 async function fb(cfg){const[{initializeApp},{getAuth,signInAnonymously},F]=await Promise.all([import(CDN+'firebase-app.js'),import(CDN+'firebase-auth.js'),import(CDN+'firebase-firestore.js')]);
- const app=initializeApp(JSON.parse(cfg)),auth=getAuth(app);if(!auth.currentUser)await signInAnonymously(auth);
+ const app=initializeApp(parseConfig(cfg)),auth=getAuth(app);if(!auth.currentUser)await signInAnonymously(auth);
  return{F,ref:F.doc(F.getFirestore(app),'users',auth.currentUser.uid,'backup','latest')}}
 export async function upload(cfg){const{F,ref}=await fb(cfg);await F.setDoc(ref,{json:JSON.stringify(await exportAll())})}
 export async function download_fb(cfg){const{F,ref}=await fb(cfg),s=await F.getDoc(ref);if(!s.exists())throw Error('No backup found in Firebase yet.');return JSON.parse(s.data().json)}
