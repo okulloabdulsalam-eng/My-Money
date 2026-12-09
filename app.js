@@ -18,7 +18,7 @@ const getOne=(s,id)=>S.d[s].find(x=>x.id===id);
 // ---------- generic form dialog ----------
 function form(title,fields,ok,btn='Save'){const d=document.createElement('dialog');
  d.innerHTML=`<form><h2>${title}</h2>${fields.map(f=>`<label>${f.l}${f.t==='select'?`<select name="${f.k}">${f.o.map(o=>`<option${o==f.v?' selected':''}>${o}</option>`).join('')}</select>`:
- `<input name="${f.k}" type="${f.t==='date'?'date':f.t==='password'?'password':'text'}"${f.t==='number'?' inputmode="decimal"':''}${f.t==='password'?' inputmode="numeric" autocomplete="off" maxlength="8"':''} value="${esc(f.v??'')}"${f.r?' required':''}>`}${f.h?`<small>${f.h}</small>`:''}</label>`).join('')}
+ `<input name="${f.k}" type="${{date:'date',password:'password',secret:'password',email:'email'}[f.t]||'text'}"${f.t==='number'?' inputmode="decimal"':''}${f.t==='password'?' inputmode="numeric" autocomplete="off" maxlength="8"':''} value="${esc(f.v??'')}"${f.r?' required':''}>`}${f.h?`<small>${f.h}</small>`:''}</label>`).join('')}
  <p class="err" role="alert"></p><div class="row"><button class="primary">${btn}</button><button type="button" class="ghost">Cancel</button></div></form>`;
  document.body.append(d);d.showModal();d.querySelector('.ghost').onclick=()=>{d.close();d.remove()};
  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const v={};
@@ -90,7 +90,9 @@ function settings(){const s=S.set,off=!navigator.onLine;
  <div class="row">${s.pin?'<button data-a="changepin">Change PIN</button><button class="danger" data-a="removepin">Remove PIN</button>':'<button class="primary" data-a="setpin">Set PIN</button>'}</div></div>
  <div class="card"><h2>Backup</h2><small>${s.lastBackup?'Last backup: '+s.lastBackup.slice(0,10):'No backup yet'}</small><div class="row"><button class="primary" data-a="backup">Download backup</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json" hidden></div>
  <div class="card"><h2>Firebase (optional)</h2><label>Firebase config<textarea id="fbcfg" rows="4" style="width:100%">${esc(s.fb)}</textarea><small>Paste the firebaseConfig block from the Firebase console, once.</small></label>
- <div class="row"><button data-a="fbsave">Save config</button><button data-a="fbup" ${off||!s.fb?'disabled':''}>Upload to Firebase</button><button data-a="fbdown" ${off||!s.fb?'disabled':''}>Restore from Firebase</button></div>${off?'<small>You are offline. Connect to the internet to use Firebase.</small>':''}</div>`}
+ <div class="row"><button data-a="fbsave">Save config</button></div>
+ <p>${s.fbEmail?'✔ Signed in as '+esc(s.fbEmail):'Not signed in'}</p><div class="row">${s.fbEmail?'<button data-a="fbout">Sign out</button>':`<button class="primary" data-a="fbsign" ${off||!s.fb?'disabled':''}>Sign in</button><button data-a="fbnew" ${off||!s.fb?'disabled':''}>Create account</button>`}</div>
+ <div class="row"><button data-a="fbup" ${off||!s.fb||!s.fbEmail?'disabled':''}>Upload to Firebase</button><button data-a="fbdown" ${off||!s.fb||!s.fbEmail?'disabled':''}>Restore from Firebase</button></div>${off?'<small>You are offline. Connect to the internet to use Firebase.</small>':!s.fbEmail?'<small>Sign in to upload or restore. Use the same account on every device.</small>':''}</div>`}
 const VIEWS={home,debts,invest,money:money_,settings},TABS={home:'🏠 Home',debts:'🤝 Debts',invest:'📈 Invest',money:'💰 Money',settings:'⚙ Settings'};
 function render(){document.documentElement.dataset.theme=S.set.theme==='auto'?'':S.set.theme;
  $('#title').textContent=TABS[S.tab].slice(2);$('#view').innerHTML=VIEWS[S.tab]();$('#fab').hidden=S.tab==='settings'||S.tab==='home'&&false;
@@ -135,8 +137,10 @@ const A={
  backup:async()=>{const o=await B.exportAll();B.download(o);S.set.lastBackup=o.date;await put('settings',S.set);render();toast('Backup downloaded.')},
  restore:()=>$('#file').click(),
  fbsave:async()=>{try{B.parseConfig($('#fbcfg').value)}catch{return toast('That config could not be read. Paste the firebaseConfig block from Firebase.')}S.set.fb=$('#fbcfg').value;await put('settings',S.set);render();toast('Firebase config saved.')},
- fbup:async b=>{toast('Uploading…');try{await B.upload(S.set.fb);toast('Uploaded to Firebase.')}catch(e){toast('Upload failed: '+e.message)}},
- fbdown:async()=>{toast('Downloading…');try{confirmRestore(await B.download_fb(S.set.fb))}catch(e){toast('Restore failed: '+e.message)}}};
+ fbsign:()=>acct(false),fbnew:()=>acct(true),
+ fbout:async()=>{try{await B.signOut(S.set.fb)}catch{}delete S.set.fbEmail;await put('settings',S.set);render();toast('Signed out.')},
+ fbup:async()=>{toast('Uploading…');try{await B.upload(S.set.fb);toast('Uploaded to Firebase.')}catch(e){toast('Upload failed: '+B.friendly(e))}},
+ fbdown:async()=>{toast('Downloading…');try{confirmRestore(await B.download_fb(S.set.fb))}catch(e){toast('Restore failed: '+B.friendly(e))}}};
 const hashPin=async(pin,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pin)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const goodPin=async p=>(await hashPin(p,S.set.pin.salt))===S.set.pin.hash;
 async function savePin(v){if(!/^\d{4,8}$/.test(v.pin))return'PIN must be 4 to 8 digits.';if(v.pin!==v.again)return'The two PINs do not match.';
@@ -152,6 +156,8 @@ function lock(){return new Promise(res=>{if(!S.set.pin||sessionStorage.getItem('
  d.querySelector('form').onsubmit=async e=>{e.preventDefault();if(Date.now()<until)return err.textContent='Too many tries. Wait a moment.';
   if(await goodPin(inp.value)){sessionStorage.setItem('unlocked','1');d.close();d.remove();res()}
   else{inp.value='';if(++bad>=5){bad=0;until=Date.now()+3e4;err.textContent='Too many tries. Wait 30 seconds.'}else err.textContent='Wrong PIN. Try again.'}}})}
+const acct=create=>form(create?'Create account':'Sign in',[{k:'email',l:'Email',t:'email',r:1,v:S.set.fbEmail},{k:'pw',l:'Password',t:'secret',r:1,h:create?'At least 6 characters. Use a password you only use for this app.':''}],
+ async v=>{try{S.set.fbEmail=await B.signIn(S.set.fb,v.email,v.pw,create);await put('settings',S.set);toast('Signed in as '+S.set.fbEmail+'.')}catch(e){return B.friendly(e)}},create?'Create account':'Sign in');
 function payForm(d,pid){const p=d.payments.find(x=>x.id===pid);
  form(pid?'Edit payment':'Add payment',[{k:'amount',l:'Amount',t:'number',r:1,v:p?.amount},dateF('Date',p?.date),{k:'method',l:'Method',t:'select',o:['Cash','Bank','Mobile money'],v:p?.method},{k:'note',l:'Note',v:p?.note}],async v=>{
   const others=sum(d.payments.filter(x=>x.id!==pid),x=>x.amount),room=d.amount-others;if(v.amount>room)return`That is more than the remaining ${money(room)}.`;
