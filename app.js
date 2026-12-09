@@ -18,7 +18,7 @@ const getOne=(s,id)=>S.d[s].find(x=>x.id===id);
 // ---------- generic form dialog ----------
 function form(title,fields,ok,btn='Save'){const d=document.createElement('dialog');
  d.innerHTML=`<form><h2>${title}</h2>${fields.map(f=>`<label>${f.l}${f.t==='select'?`<select name="${f.k}">${f.o.map(o=>`<option${o==f.v?' selected':''}>${o}</option>`).join('')}</select>`:
- `<input name="${f.k}" type="${f.t==='date'?'date':'text'}"${f.t==='number'?' inputmode="decimal"':''} value="${esc(f.v??'')}"${f.r?' required':''}>`}${f.h?`<small>${f.h}</small>`:''}</label>`).join('')}
+ `<input name="${f.k}" type="${f.t==='date'?'date':f.t==='password'?'password':'text'}"${f.t==='number'?' inputmode="decimal"':''}${f.t==='password'?' inputmode="numeric" autocomplete="off" maxlength="8"':''} value="${esc(f.v??'')}"${f.r?' required':''}>`}${f.h?`<small>${f.h}</small>`:''}</label>`).join('')}
  <p class="err" role="alert"></p><div class="row"><button class="primary">${btn}</button><button type="button" class="ghost">Cancel</button></div></form>`;
  document.body.append(d);d.showModal();d.querySelector('.ghost').onclick=()=>{d.close();d.remove()};
  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const v={};
@@ -86,6 +86,8 @@ function settings(){const s=S.set,off=!navigator.onLine;
  <label>Default duration<select id="ddur">${Object.keys(C.PERIOD_DAYS).map(p=>`<option${p===s.dur?' selected':''}>${p}</option>`).join('')}</select></label>
  <label>Theme<select id="theme">${['auto','light','dark'].map(p=>`<option${p===s.theme?' selected':''}>${p}</option>`).join('')}</select></label>
  <label><input type="checkbox" id="sample" style="display:inline;width:auto;min-height:0" ${s.sample?'checked':''}> Show sample data</label></div>
+ <div class="card"><h2>PIN lock</h2><small>Asked once when you open the app, not on every refresh. If you forget it, the only way back in is clearing the app's data, so keep a backup. A PIN hides your data from other people using this device; it does not encrypt it.</small>
+ <div class="row">${s.pin?'<button data-a="changepin">Change PIN</button><button class="danger" data-a="removepin">Remove PIN</button>':'<button class="primary" data-a="setpin">Set PIN</button>'}</div></div>
  <div class="card"><h2>Backup</h2><small>${s.lastBackup?'Last backup: '+s.lastBackup.slice(0,10):'No backup yet'}</small><div class="row"><button class="primary" data-a="backup">Download backup</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json" hidden></div>
  <div class="card"><h2>Firebase (optional)</h2><label>Firebase config<textarea id="fbcfg" rows="4" style="width:100%">${esc(s.fb)}</textarea><small>Paste the firebaseConfig block from the Firebase console, once.</small></label>
  <div class="row"><button data-a="fbsave">Save config</button><button data-a="fbup" ${off||!s.fb?'disabled':''}>Upload to Firebase</button><button data-a="fbdown" ${off||!s.fb?'disabled':''}>Restore from Firebase</button></div>${off?'<small>You are offline. Connect to the internet to use Firebase.</small>':''}</div>`}
@@ -135,6 +137,21 @@ const A={
  fbsave:async()=>{try{B.parseConfig($('#fbcfg').value)}catch{return toast('That config could not be read. Paste the firebaseConfig block from Firebase.')}S.set.fb=$('#fbcfg').value;await put('settings',S.set);render();toast('Firebase config saved.')},
  fbup:async b=>{toast('Uploading…');try{await B.upload(S.set.fb);toast('Uploaded to Firebase.')}catch(e){toast('Upload failed: '+e.message)}},
  fbdown:async()=>{toast('Downloading…');try{confirmRestore(await B.download_fb(S.set.fb))}catch(e){toast('Restore failed: '+e.message)}}};
+const hashPin=async(pin,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pin)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const goodPin=async p=>(await hashPin(p,S.set.pin.salt))===S.set.pin.hash;
+async function savePin(v){if(!/^\d{4,8}$/.test(v.pin))return'PIN must be 4 to 8 digits.';if(v.pin!==v.again)return'The two PINs do not match.';
+ const salt=uid()+uid();S.set.pin={salt,hash:await hashPin(v.pin,salt)};await put('settings',S.set);sessionStorage.setItem('unlocked','1');toast('PIN saved. It will be asked the next time you open the app.')}
+const curF={k:'cur',l:'Current PIN',t:'password',r:1},newF=[{k:'pin',l:'New PIN (4 to 8 digits)',t:'password',r:1},{k:'again',l:'Type the new PIN again',t:'password',r:1}];
+Object.assign(A,{setpin:()=>form('Set PIN',newF,savePin,'Set PIN'),
+ changepin:()=>form('Change PIN',[curF,...newF],async v=>await goodPin(v.cur)?savePin(v):'Current PIN is wrong.','Change PIN'),
+ removepin:()=>form('Remove PIN',[curF],async v=>{if(!await goodPin(v.cur))return'Current PIN is wrong.';delete S.set.pin;await put('settings',S.set);toast('PIN removed.')},'Remove PIN')});
+/** Lock screen: shown only when no "unlocked" flag exists for this session (first open), so refreshes skip it. */
+function lock(){return new Promise(res=>{if(!S.set.pin||sessionStorage.getItem('unlocked'))return res();
+ const d=document.createElement('dialog');d.innerHTML='<form><h2>Enter PIN</h2><label>PIN<input id="pinin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label><p class="err" role="alert"></p><button class="primary">Unlock</button></form>';
+ d.addEventListener('cancel',e=>e.preventDefault());document.body.append(d);d.showModal();let bad=0,until=0;const err=d.querySelector('.err'),inp=d.querySelector('#pinin');
+ d.querySelector('form').onsubmit=async e=>{e.preventDefault();if(Date.now()<until)return err.textContent='Too many tries. Wait a moment.';
+  if(await goodPin(inp.value)){sessionStorage.setItem('unlocked','1');d.close();d.remove();res()}
+  else{inp.value='';if(++bad>=5){bad=0;until=Date.now()+3e4;err.textContent='Too many tries. Wait 30 seconds.'}else err.textContent='Wrong PIN. Try again.'}}})}
 function payForm(d,pid){const p=d.payments.find(x=>x.id===pid);
  form(pid?'Edit payment':'Add payment',[{k:'amount',l:'Amount',t:'number',r:1,v:p?.amount},dateF('Date',p?.date),{k:'method',l:'Method',t:'select',o:['Cash','Bank','Mobile money'],v:p?.method},{k:'note',l:'Note',v:p?.note}],async v=>{
   const others=sum(d.payments.filter(x=>x.id!==pid),x=>x.amount),room=d.amount-others;if(v.amount>room)return`That is more than the remaining ${money(room)}.`;
@@ -166,6 +183,6 @@ document.addEventListener('change',async e=>{const i=e.target,m={cur:['currency'
  if(i.id==='attfile'&&i.files[0]){const f=i.files[0];if(f.size>8e6){toast('That file is over 8 MB. Choose a smaller photo or PDF.')}else{await put('files',{id:S.att,name:f.name,blob:f});render();toast('Agreement attached.')}i.value=''}
  if(i.id==='file'&&i.files[0]){try{confirmRestore(await B.readFile(i.files[0]))}catch(err){toast(err.message)}i.value=''}});
 addEventListener('online',render);addEventListener('offline',render);
-(async()=>{await load();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+(async()=>{await load();await lock();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
  const r=reminders();if(r.length){toast(`${r.length} reminder${r.length>1?'s':''}: ${r[0].t}`);
   if('Notification'in window){if(Notification.permission==='default')Notification.requestPermission();if(Notification.permission==='granted')new Notification('My Money',{body:r[0].t})}}})();
