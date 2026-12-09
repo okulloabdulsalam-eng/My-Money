@@ -75,12 +75,13 @@ function invest(){return`<div class="seg">${Object.keys(C.PERIOD_DAYS).map(p=>`<
  <small>${i.rate}% a year, ${i.rtype} · ${i.start} → ${i.maturity} · Received so far: ${money(i.actual)} (expected by now ${money(C.profit(P,i.rate,i.rtype,Math.max(0,C.daysBetween(i.start,today()))/365))})</small>
  ${(i.moves||[]).map(m=>`<br><small>${m.date} ${m.type} ${money(m.amount)}</small>`).join('')}
  <div class="row"><button class="primary" data-a="topup" data-id="${i.id}">Add top-up</button><button data-a="withdraw" data-id="${i.id}">Add withdrawal</button><button class="ghost" data-a="addinv_" data-id="${i.id}">Edit investment</button><button class="danger" data-a="delinv" data-id="${i.id}">Delete investment</button></div></div>`}).join(''):empty('No investments yet. Tap + to add one.')}`}
-function money_(){const net=C.monthlyNet(S.d.txns);
+function money_(){const net=C.monthlyNet(S.d.txns),m=today().slice(0,7),by={};S.d.txns.filter(t=>t.type==='expense'&&t.date.startsWith(m)).forEach(t=>by[t.cat]=(by[t.cat]||0)+t.amount);const tot=sum(Object.values(by),x=>x);
  return`<div class="card"><h2>Accounts</h2>${S.d.accounts.map(a=>`<div class="row"><span style="flex:1">${esc(a.name)} (${a.kind})</span><b>${money(a.balance)}</b><button class="danger" data-a="delacc" data-id="${a.id}">Delete account</button></div>`).join('')||empty('Add a cash, bank or mobile money account.')}<div class="row"><button data-a="addacc">Add account</button></div></div>
  <div class="card"><h2>Expected savings</h2><div class="seg">${['Week','Month','Year'].map(p=>`<button data-a="sp" data-id="${p}" aria-pressed="${S.sp===p}">1 ${p.toLowerCase()}</button>`).join('')}</div><div class="big ${net<0?'red':'grn'}">${money(C.projectSavings(net,S.sp))}</div><small>Based on recurring monthly income minus recurring expenses.</small></div>
  <div class="card"><h2>Budgets this month</h2>${budgetUse().map(b=>`<div>${b.id}: ${money(b.spent)} of ${money(b.limit)} ${b.pct>=100?'⛔ Over limit':b.pct>=80?'⚠ Almost at limit':''}${bar(b.pct,b.pct>=100?'bad':b.pct>=80?'warn':'')}</div>`).join('')||empty('Set a limit per category to get warnings.')}<div class="row"><button data-a="addbud">Set budget</button></div></div>
  <div class="card"><h2>Savings goals</h2>${S.d.goals.map(g=>`<div><b>${esc(g.name)}</b> ${money(g.saved)} of ${money(g.target)} by ${g.date}${bar(g.saved/g.target*100)}<small>Needs ${money(C.monthlyNeeded(g,today()))} a month</small><div class="row"><button data-a="addsave" data-id="${g.id}">Add savings</button><button class="danger" data-a="delgoal" data-id="${g.id}">Delete goal</button></div></div>`).join('')||empty('What are you saving for?')}<div class="row"><button data-a="addgoal">Add goal</button></div></div>
- <div class="card"><h2>Recent income and expenses</h2>${S.d.txns.slice(-8).reverse().map(t=>`<div class="row"><span style="flex:1">${t.date} ${t.cat}${t.recurring?' (monthly)':''}</span><b class="${t.type==='income'?'grn':'red'}">${t.type==='income'?'▲ +':'▼ −'}${money(t.amount)}</b><button class="danger" data-a="deltx" data-id="${t.id}">Delete</button></div>`).join('')||empty('Tap + to add income or an expense.')}</div>`}
+ <div class="card"><h2>Spending this month</h2>${Object.entries(by).sort((x,y)=>y[1]-x[1]).map(([c,v])=>`<div>${c}: <b>${money(v)}</b> (${Math.round(v/tot*100)}%)${bar(v/tot*100)}</div>`).join('')||empty('No expenses this month yet.')}</div>
+ <div class="card"><h2>Recent income and expenses</h2>${S.d.txns.slice(-8).reverse().map(t=>`<div class="row"><span style="flex:1">${t.date} ${t.cat}${t.recurring?' (monthly)':''}</span><b class="${t.type==='income'?'grn':'red'}">${t.type==='income'?'▲ +':'▼ −'}${money(t.amount)}</b><button class="ghost" data-a="addtx" data-id="${t.id}">Edit transaction</button><button class="danger" data-a="deltx" data-id="${t.id}">Delete</button></div>`).join('')||empty('Tap + to add income or an expense.')}</div>`}
 function settings(){const s=S.set,off=!navigator.onLine;
  return`<div class="card"><h2>Preferences</h2><label>Currency<input id="cur" value="${esc(s.currency)}"></label>
  <label>Default duration<select id="ddur">${Object.keys(C.PERIOD_DAYS).map(p=>`<option${p===s.dur?' selected':''}>${p}</option>`).join('')}</select></label>
@@ -88,10 +89,10 @@ function settings(){const s=S.set,off=!navigator.onLine;
  <label><input type="checkbox" id="sample" style="display:inline;width:auto;min-height:0" ${s.sample?'checked':''}> Show sample data</label></div>
  <div class="card"><h2>PIN lock</h2><small>Asked once when you open the app, not on every refresh. If you forget it, the only way back in is clearing the app's data, so keep a backup. A PIN hides your data from other people using this device; it does not encrypt it.</small>
  <div class="row">${s.pin?'<button data-a="changepin">Change PIN</button><button class="danger" data-a="removepin">Remove PIN</button>':'<button class="primary" data-a="setpin">Set PIN</button>'}</div></div>
- <div class="card"><h2>Backup</h2><small>${s.lastBackup?'Last backup: '+s.lastBackup.slice(0,10):'No backup yet'}</small><div class="row"><button class="primary" data-a="backup">Download backup</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json" hidden></div>
+ <div class="card"><h2>Backup</h2><small>${s.lastBackup?'Last backup: '+s.lastBackup.slice(0,10):'No backup yet'} · Includes attachments.</small><div class="row"><button class="primary" data-a="backup">Download backup</button><button data-a="restore">Restore from file</button></div><input type="file" id="file" accept=".json" hidden></div>
  <div class="card"><h2>Firebase (optional)</h2><label>Firebase config<textarea id="fbcfg" rows="4" style="width:100%">${esc(s.fb)}</textarea><small>Paste the firebaseConfig block from the Firebase console, once.</small></label>
  <div class="row"><button data-a="fbsave">Save config</button></div>
- <p>${s.fbEmail?'✔ Signed in as '+esc(s.fbEmail):'Not signed in'}</p><div class="row">${s.fbEmail?'<button data-a="fbout">Sign out</button>':`<button class="primary" data-a="fbsign" ${off||!s.fb?'disabled':''}>Sign in</button><button data-a="fbnew" ${off||!s.fb?'disabled':''}>Create account</button>`}</div>
+ <p>${s.fbEmail?'✔ Signed in as '+esc(s.fbEmail):'Not signed in'}</p><div class="row">${s.fbEmail?'<button data-a="fbout">Sign out</button>':`<button class="primary" data-a="fbsign" ${off||!s.fb?'disabled':''}>Sign in</button><button data-a="fbnew" ${off||!s.fb?'disabled':''}>Create account</button><button class="ghost" data-a="fbreset" ${off||!s.fb?'disabled':''}>Forgot password</button>`}</div>
  <div class="row"><button data-a="fbup" ${off||!s.fb||!s.fbEmail?'disabled':''}>Upload to Firebase</button><button data-a="fbdown" ${off||!s.fb||!s.fbEmail?'disabled':''}>Restore from Firebase</button></div>${off?'<small>You are offline. Connect to the internet to use Firebase.</small>':!s.fbEmail?'<small>Sign in to upload or restore. Use the same account on every device.</small>':''}</div>`}
 const VIEWS={home,debts,invest,money:money_,settings},TABS={home:'🏠 Home',debts:'🤝 Debts',invest:'📈 Invest',money:'💰 Money',settings:'⚙ Settings'};
 function render(){document.documentElement.dataset.theme=S.set.theme==='auto'?'':S.set.theme;
@@ -123,11 +124,19 @@ const A={
   {k:'rtype',l:'Return type',t:'select',o:['simple','compound'],v:e?.rtype,h:'Simple: profit is the same every year. Compound: profit is added to your money and earns profit too.'},{k:'risk',l:'Risk level',t:'select',o:['low','medium','high'],v:e?.risk},{k:'actual',l:'Return received so far',t:'number',v:e?.actual}],
   async v=>{if(v.maturity<v.start)return'Maturity date cannot be before the start date.';await put('investments',{id:e?.id||uid(),...v,moves:e?.moves||[]});toast(`${v.name} ${e?'updated':'saved'}.`)},e?'Save investment':'Add investment')},
  topup:id=>move(id,'top-up'),withdraw:id=>move(id,'withdrawal'),delinv:id=>remove('investments',getOne('investments',id),'Investment'),
- addtx:()=>S.d.accounts.length?form('Income or expense',[{k:'type',l:'Type',t:'select',o:['expense','income']},{k:'amount',l:'Amount',t:'number',r:1},{k:'cat',l:'Category',t:'select',o:CATS},{k:'acc',l:'Account',t:'select',o:S.d.accounts.map(a=>a.name)},dateF('Date'),{k:'rec',l:'Repeats',t:'select',o:['One-off','Every month']}],
-  async v=>{const a=S.d.accounts.find(a=>a.name===v.acc);if(v.type==='expense'&&v.amount>a.balance)return`Not enough in ${a.name} (${money(a.balance)}).`;
-   a.balance+=v.type==='income'?v.amount:-v.amount;await put('accounts',a);await put('txns',{id:uid(),type:v.type,amount:v.amount,cat:v.cat,date:v.date,recurring:v.rec!=='One-off'});
-   const b=budgetUse().find(b=>b.id===v.cat);toast(`${v.type==='income'?'Income':'Expense'} of ${money(v.amount)} saved. ${a.name}: ${money(a.balance)}`);if(b&&b.pct>=80)toast(`⚠ ${b.id} budget is at ${Math.round(b.pct)}%.`)},'Add transaction'):toast('Add an account first (Money tab).'),
- deltx:id=>remove('txns',getOne('txns',id),'Transaction'),
+ addtx:id=>{const e=typeof id==='string'?getOne('txns',id):null,oa=e&&getOne('accounts',e.acc),eff=(t,x)=>t==='income'?x:-x;
+ if(!S.d.accounts.length)return toast('Add an account first (Money tab).');
+ form(e?'Edit transaction':'Income or expense',[{k:'type',l:'Type',t:'select',o:['expense','income'],v:e?.type},{k:'amount',l:'Amount',t:'number',r:1,v:e?.amount},{k:'cat',l:'Category',t:'select',o:CATS,v:e?.cat},{k:'acc',l:'Account',t:'select',o:S.d.accounts.map(a=>a.name),v:oa?.name},dateF('Date',e?.date),
+  {k:'rec',l:'Repeats',t:'select',o:['One-off','Every month'],v:e?.recurring?'Every month':'One-off',h:'Every month: added to your account automatically each month on this day.'}],
+ async v=>{const a=S.d.accounts.find(a=>a.name===v.acc),base=a.balance-(oa&&oa.id===a.id?eff(e.type,e.amount):0);
+  if(v.type==='expense'&&v.amount>base)return`Not enough in ${a.name} (${money(base)}).`;
+  if(oa&&oa.id!==a.id){oa.balance-=eff(e.type,e.amount);await put('accounts',oa)}
+  a.balance=base+eff(v.type,v.amount);await put('accounts',a);
+  await put('txns',{id:e?.id||uid(),type:v.type,amount:v.amount,cat:v.cat,date:v.date,recurring:v.rec!=='One-off',acc:a.id,posted:v.date.slice(0,7)});
+  const b=budgetUse().find(b=>b.id===v.cat);toast(`${v.type==='income'?'Income':'Expense'} of ${money(v.amount)} ${e?'updated':'saved'}. ${a.name}: ${money(a.balance)}`);if(b&&b.pct>=80)toast(`⚠ ${b.id} budget is at ${Math.round(b.pct)}%.`)},e?'Save transaction':'Add transaction')},
+ deltx:async id=>{const t=getOne('txns',id),a=getOne('accounts',t.acc),eff=t.type==='income'?t.amount:-t.amount;if(a){a.balance-=eff;await put('accounts',a)}
+  await DB.del('txns',id);await refresh('txns');render();toast('Transaction deleted.',async()=>{if(a){a.balance+=eff;await put('accounts',a)}await put('txns',t);render()})},
+ fbreset:()=>form('Reset password',[{k:'email',l:'Email',t:'email',r:1,v:S.set.fbEmail}],async v=>{try{await B.resetPassword(S.set.fb,v.email);toast('Reset email sent to '+v.email+'. Check your inbox.')}catch(e){return B.friendly(e)}},'Send reset email'),
  addacc:()=>form('New account',[{k:'name',l:'Name',r:1},{k:'kind',l:'Type',t:'select',o:['cash','bank','mobile money']},{k:'balance',l:'Current balance',t:'number',r:1}],async v=>{await put('accounts',{id:uid(),...v});toast(v.name+' saved.')},'Add account'),
  delacc:id=>remove('accounts',getOne('accounts',id),'Account'),
  addbud:()=>form('Monthly budget',[{k:'id',l:'Category',t:'select',o:CATS},{k:'limit',l:'Limit',t:'number',r:1}],async v=>{await put('budgets',v);toast(`Budget for ${v.id} set to ${money(v.limit)}.`)},'Set budget'),
@@ -139,7 +148,7 @@ const A={
  fbsave:async()=>{try{B.parseConfig($('#fbcfg').value)}catch{return toast('That config could not be read. Paste the firebaseConfig block from Firebase.')}S.set.fb=$('#fbcfg').value;await put('settings',S.set);render();toast('Firebase config saved.')},
  fbsign:()=>acct(false),fbnew:()=>acct(true),
  fbout:async()=>{try{await B.signOut(S.set.fb)}catch{}delete S.set.fbEmail;await put('settings',S.set);render();toast('Signed out.')},
- fbup:async()=>{toast('Uploading…');try{await B.upload(S.set.fb);toast('Uploaded to Firebase.')}catch(e){toast('Upload failed: '+B.friendly(e))}},
+ fbup:async()=>{toast('Uploading…');try{const k=await B.upload(S.set.fb);toast(k?`Uploaded. ${k} attachment${k>1?'s':''} too large for Firebase (keep them in a JSON backup).`:'Uploaded to Firebase.')}catch(e){toast('Upload failed: '+B.friendly(e))}},
  fbdown:async()=>{toast('Downloading…');try{confirmRestore(await B.download_fb(S.set.fb))}catch(e){toast('Restore failed: '+B.friendly(e))}}};
 const hashPin=async(pin,salt)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+pin)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 const goodPin=async p=>(await hashPin(p,S.set.pin.salt))===S.set.pin.hash;
@@ -158,6 +167,14 @@ function lock(){return new Promise(res=>{if(!S.set.pin||sessionStorage.getItem('
   else{inp.value='';if(++bad>=5){bad=0;until=Date.now()+3e4;err.textContent='Too many tries. Wait 30 seconds.'}else err.textContent='Wrong PIN. Try again.'}}})}
 const acct=create=>form(create?'Create account':'Sign in',[{k:'email',l:'Email',t:'email',r:1,v:S.set.fbEmail},{k:'pw',l:'Password',t:'secret',r:1,h:create?'At least 6 characters. Use a password you only use for this app.':''}],
  async v=>{try{S.set.fbEmail=await B.signIn(S.set.fb,v.email,v.pw,create);await put('settings',S.set);toast('Signed in as '+S.set.fbEmail+'.')}catch(e){return B.friendly(e)}},create?'Create account':'Sign in');
+/** Photos are resized to max 1400px JPEG so they fit in Firebase and backups. PDFs are kept as they are. */
+const shrink=f=>f.type.startsWith('image/')?new Promise(res=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(x=>res(x||f),'image/jpeg',.7)};i.onerror=()=>res(f);i.src=URL.createObjectURL(f)}):Promise.resolve(f);
+/** Recurring items: each month whose day has arrived adds a copy to the account (the original stays as the template). */
+async function postRecurring(){let n=0;const nm=m=>{let[y,o]=m.split('-').map(Number);if(++o>12){o=1;y++}return y+'-'+String(o).padStart(2,'0')};
+ for(const t of S.d.txns.filter(t=>t.recurring&&t.acc)){const a=getOne('accounts',t.acc);if(!a)continue;let m=t.posted||t.date.slice(0,7);const dd=String(Math.min(+t.date.slice(8),28)).padStart(2,'0');
+  for(let next=nm(m);next+'-'+dd<=today();next=nm(next)){a.balance+=t.type==='income'?t.amount:-t.amount;await DB.put('txns',{id:uid(),type:t.type,amount:t.amount,cat:t.cat,date:next+'-'+dd,recurring:false,acc:t.acc,from:t.id});m=next;n++}
+  if(m!==t.posted){t.posted=m;await DB.put('txns',t)}await DB.put('accounts',a)}
+ if(n){await refresh('txns');await refresh('accounts')}return n}
 function payForm(d,pid){const p=d.payments.find(x=>x.id===pid);
  form(pid?'Edit payment':'Add payment',[{k:'amount',l:'Amount',t:'number',r:1,v:p?.amount},dateF('Date',p?.date),{k:'method',l:'Method',t:'select',o:['Cash','Bank','Mobile money'],v:p?.method},{k:'note',l:'Note',v:p?.note}],async v=>{
   const others=sum(d.payments.filter(x=>x.id!==pid),x=>x.amount),room=d.amount-others;if(v.amount>room)return`That is more than the remaining ${money(room)}.`;
@@ -186,9 +203,9 @@ document.addEventListener('change',async e=>{const i=e.target,m={cur:['currency'
  if(m){S.set[m[0]]=i.value.trim()||S.set[m[0]];if(i.id==='ddur')S.dur=i.value;await put('settings',S.set);render();toast('Settings saved.')}
  if(i.id==='sample'){S.set.sample=i.checked;await put('settings',S.set);await sample(i.checked);render();toast(i.checked?'Sample data added.':'Sample data removed.')}
  if(i.id==='sort'||i.id==='filt'){S[i.id]=i.value;render()}
- if(i.id==='attfile'&&i.files[0]){const f=i.files[0];if(f.size>8e6){toast('That file is over 8 MB. Choose a smaller photo or PDF.')}else{await put('files',{id:S.att,name:f.name,blob:f});render();toast('Agreement attached.')}i.value=''}
+ if(i.id==='attfile'&&i.files[0]){const f=i.files[0];if(f.size>8e6){toast('That file is over 8 MB. Choose a smaller photo or PDF.')}else{await put('files',{id:S.att,name:f.name,blob:await shrink(f)});render();toast('Agreement attached.')}i.value=''}
  if(i.id==='file'&&i.files[0]){try{confirmRestore(await B.readFile(i.files[0]))}catch(err){toast(err.message)}i.value=''}});
 addEventListener('online',render);addEventListener('offline',render);
-(async()=>{await load();await lock();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+(async()=>{await load();await lock();const posted=await postRecurring();render();if(posted)toast(`${posted} recurring item${posted>1?'s':''} added to your accounts.`);if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
  const r=reminders();if(r.length){toast(`${r.length} reminder${r.length>1?'s':''}: ${r[0].t}`);
   if('Notification'in window){if(Notification.permission==='default')Notification.requestPermission();if(Notification.permission==='granted')new Notification('My Money',{body:r[0].t})}}})();
