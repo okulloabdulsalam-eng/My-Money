@@ -1,6 +1,6 @@
 // Backup / restore helpers: local JSON file and optional manual Firebase.
 import*as DB from'./db.js';
-const DATA=DB.STORES;
+const DATA=DB.STORES.filter(s=>s!=='files'); // attachments are Blobs, so they stay on the device and are not in JSON backups
 export async function exportAll(){const o={app:'mymoney',version:1,date:new Date().toISOString()};for(const s of DATA)o[s]=await DB.all(s);return o}
 export function download(o){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));
  a.download=`mymoney-backup-${o.date.slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)}

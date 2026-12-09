@@ -1,6 +1,6 @@
 import*as DB from'./db.js';import*as C from'./calc.js';import*as B from'./backup.js';
 const $=s=>document.querySelector(s),today=()=>new Date().toISOString().slice(0,10);
-const S={tab:'home',dir:'owe',dur:'Monthly',sp:'Month',set:{id:'main',currency:'UGX',dur:'Monthly',theme:'auto',sample:false,lastBackup:null,fb:''},d:{}};
+const S={tab:'home',dir:'owe',dur:'Monthly',sp:'Month',sort:'due',filt:'all',person:null,att:null,set:{id:'main',currency:'UGX',dur:'Monthly',theme:'auto',sample:false,lastBackup:null,fb:''},d:{}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const money=n=>S.set.currency+' '+Math.round(n||0).toLocaleString();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -56,14 +56,19 @@ function debtCard(d){const t=today(),st=C.debtStatus(d,t),rem=C.remaining(d),pay
  <div>${money(d.amount)} total · <b>${money(rem)} remaining</b></div>${bar(C.percentPaid(d),st.key==='overdue'?'bad':'')}<small>${Math.round(C.percentPaid(d))}% paid · due ${d.due||'—'}${pay&&rem?' · estimated payoff '+pay:''}</small>
  ${d.note?`<p>${esc(d.note)}</p>`:''}${d.plan!=='Lump sum'?`<small>${d.plan} installments of ${money(d.inst)}, next ${d.next||'—'}</small>`:''}
  <div class="row"><button class="primary" data-a="pay" data-id="${d.id}" ${rem?'':'disabled'}>Add payment</button><button data-a="full" data-id="${d.id}" ${rem?'':'disabled'}>${isOwe?'Mark as paid':'Mark as received'}</button>
- <button class="ghost" data-a="hist" data-id="${d.id}">${open?'Hide':'Show'} payments (${d.payments.length})</button><button class="danger" data-a="deldebt" data-id="${d.id}">Delete debt</button></div>
+ <button class="ghost" data-a="hist" data-id="${d.id}">${open?'Hide':'Show'} payments (${d.payments.length})</button>${getOne('files',d.id)?`<button class="ghost" data-a="viewatt" data-id="${d.id}">View agreement</button><button class="danger" data-a="delatt" data-id="${d.id}">Remove agreement</button>`:`<button class="ghost" data-a="attach" data-id="${d.id}">Attach agreement</button>`}<button class="danger" data-a="deldebt" data-id="${d.id}">Delete debt</button></div>
  ${open?(d.payments.length?d.payments.map(p=>`<div class="row"><span>${p.date} · ${money(p.amount)} · ${p.method}${p.note?' · '+esc(p.note):''}</span><button class="ghost" data-a="editpay" data-id="${d.id}" data-x="${p.id}">Edit payment</button><button class="danger" data-a="delpay" data-id="${d.id}" data-x="${p.id}">Delete payment</button></div>`).join(''):empty('No payments yet.')):''}</div>`}
-function debts(){const t=today(),L=owe(S.dir).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9')),od=L.filter(d=>C.debtStatus(d,t).key==='overdue'),wk=L.filter(d=>C.remaining(d)&&d.due>=t&&C.daysBetween(t,d.due)<=7),mo=L.filter(d=>C.remaining(d)&&d.due>=t&&C.daysBetween(t,d.due)<=30);
- const people=[...new Set(L.map(d=>d.person))];
+function debts(){const t=today(),all=owe(S.dir),st=d=>C.debtStatus(d,t).key,ord={overdue:0,active:1,paid:2},
+ srt={due:(a,b)=>(a.due||'9').localeCompare(b.due||'9'),amount:(a,b)=>C.remaining(b)-C.remaining(a),person:(a,b)=>a.person.localeCompare(b.person),status:(a,b)=>ord[st(a)]-ord[st(b)]},
+ L=all.filter(d=>(S.filt==='all'||st(d)===S.filt)&&(!S.person||d.person===S.person)).sort(srt[S.sort]),
+ od=all.filter(d=>st(d)==='overdue'),wk=all.filter(d=>C.remaining(d)&&d.due>=t&&C.daysBetween(t,d.due)<=7),mo=all.filter(d=>C.remaining(d)&&d.due>=t&&C.daysBetween(t,d.due)<=30),
+ people=[...new Set(all.map(d=>d.person))],opt=(v,l)=>`<option value="${v}"${v===S.sort||v===S.filt?' selected':''}>${l}</option>`;
  return`<div class="seg"><button data-a="dir" data-id="owe" aria-pressed="${S.dir==='owe'}">I owe</button><button data-a="dir" data-id="owed" aria-pressed="${S.dir==='owed'}">Owed to me</button></div>
- <div class="card"><small>Due this week</small> <b>${money(sum(wk,C.remaining))}</b> · <small>this month</small> <b>${money(sum(mo,C.remaining))}</b><br><span class="red">⚠ Overdue: ${money(sum(od,C.remaining))}</span>
- ${people.length?`<br><small>By person: ${people.map(p=>`${esc(p)} ${money(sum(L.filter(d=>d.person===p),C.remaining))}`).join(' · ')}</small>`:''}</div>
- ${L.length?L.map(debtCard).join(''):empty(S.dir==='owe'?'You owe nobody. Tap + to record money you borrowed.':'Nobody owes you. Tap + to record money you lent.')}`}
+ <div class="card"><small>Due this week</small> <b>${money(sum(wk,C.remaining))}</b> · <small>this month</small> <b>${money(sum(mo,C.remaining))}</b><br><span class="red">⚠ Overdue: ${money(sum(od,C.remaining))}</span></div>
+ ${people.length?`<div class="row">${people.map(p=>`<button class="${S.person===p?'primary':'ghost'}" data-a="person" data-id="${esc(p)}">${esc(p)}</button>`).join('')}${S.person?'<button data-a="person" data-id="">Show all people</button>':''}</div>`:''}
+ ${S.person?`<div class="card"><h2>${esc(S.person)}: all debts together</h2>Total ${money(sum(L,d=>d.amount))} · Paid ${money(sum(L,C.paidTotal))} · <b>Remaining ${money(sum(L,C.remaining))}</b>${bar(sum(L,C.paidTotal)/(sum(L,d=>d.amount)||1)*100)}</div>`:''}
+ <div class="row"><label>Sort by<select id="sort">${opt('due','Due date')}${opt('amount','Amount left')}${opt('person','Person')}${opt('status','Status')}</select></label><label>Show<select id="filt">${opt('all','All')}${opt('active','Active')}${opt('overdue','Overdue')}${opt('paid','Paid')}</select></label></div>
+ ${L.length?L.map(debtCard).join(''):empty(all.length?'No debts match this filter.':S.dir==='owe'?'You owe nobody. Tap + to record money you borrowed.':'Nobody owes you. Tap + to record money you lent.')}`}
 function invest(){return`<div class="seg">${Object.keys(C.PERIOD_DAYS).map(p=>`<button data-a="dur" data-id="${p}" aria-pressed="${S.dur===p}">${p}</button>`).join('')}</div>
  ${S.d.investments.length?S.d.investments.map(i=>{const P=C.principal(i),pr=C.expectedProfit(i,S.dur);return`<div class="card"><h3>${esc(i.name)} · ${i.risk} risk</h3>
  <div>Invested ${money(P)} · Expected profit (${S.dur.toLowerCase()}) <b class="grn">▲ ${money(pr)}</b> · Total value ${money(P+pr)}</div>
@@ -103,6 +108,10 @@ const A={
  editpay:(id,x)=>payForm(getOne('debts',id),x),
  delpay:async(id,x)=>{const d=getOne('debts',id),p=d.payments.find(q=>q.id===x),old=structuredClone(d);d.payments=d.payments.filter(q=>q.id!==x);await put('debts',d);render();toast('Payment deleted.',async()=>{await put('debts',old);render()})},
  full:async id=>{const d=getOne('debts',id),r=C.remaining(d);d.payments.push({id:uid(),amount:r,date:today(),method:'Cash',note:d.dir==='owe'?'Marked as paid':'Marked as received'});await put('debts',d);render();toast(`${d.person}: ${money(r)} ${d.dir==='owe'?'paid':'received'}. Remaining: ${money(0)}`)},
+ attach:id=>{S.att=id;$('#attfile').click()},
+ viewatt:id=>{const f=getOne('files',id);window.open(URL.createObjectURL(f.blob),'_blank')},
+ delatt:async id=>{const f=getOne('files',id);await DB.del('files',id);await refresh('files');render();toast('Agreement removed.',async()=>{await put('files',f);render()})},
+ person:id=>{S.person=id||null;render()},
  deldebt:id=>remove('debts',getOne('debts',id),'Debt'),
  addinv:()=>A.addinv_(),
  addinv_:()=>form('New investment',[{k:'name',l:'Name or place',r:1},{k:'amount',l:'Amount invested',t:'number',r:1},{k:'start',l:'Start date',t:'date',v:today(),r:1},{k:'maturity',l:'Maturity date',t:'date',r:1},{k:'rate',l:'Expected return % per year',t:'number',r:1},
@@ -152,6 +161,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.addEventListener('change',async e=>{const i=e.target,m={cur:['currency'],ddur:['dur'],theme:['theme']}[i.id];
  if(m){S.set[m[0]]=i.value.trim()||S.set[m[0]];if(i.id==='ddur')S.dur=i.value;await put('settings',S.set);render();toast('Settings saved.')}
  if(i.id==='sample'){S.set.sample=i.checked;await put('settings',S.set);await sample(i.checked);render();toast(i.checked?'Sample data added.':'Sample data removed.')}
+ if(i.id==='sort'||i.id==='filt'){S[i.id]=i.value;render()}
+ if(i.id==='attfile'&&i.files[0]){const f=i.files[0];if(f.size>8e6){toast('That file is over 8 MB. Choose a smaller photo or PDF.')}else{await put('files',{id:S.att,name:f.name,blob:f});render();toast('Agreement attached.')}i.value=''}
  if(i.id==='file'&&i.files[0]){try{confirmRestore(await B.readFile(i.files[0]))}catch(err){toast(err.message)}i.value=''}});
 addEventListener('online',render);addEventListener('offline',render);
 (async()=>{await load();render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
