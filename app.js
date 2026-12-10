@@ -12,7 +12,7 @@ function toast(msg,undo){const t=document.createElement('div');t.className='toas
  $('#toasts').append(t);setTimeout(()=>t.remove(),undo?8000:4000)}
 // ---------- data helpers ----------
 const refresh=async s=>S.d[s]=await DB.all(s);
-const put=async(s,o)=>{await DB.put(s,o);await refresh(s)};
+const put=async(s,o)=>{await DB.put(s,o);await refresh(s);const t=new Date();$('#saved').textContent='✔ Saved '+t.toTimeString().slice(0,5)};
 async function remove(s,o,label){await DB.del(s,o.id);await refresh(s);render();toast(label+' deleted.',async()=>{await put(s,o);render()})}
 const getOne=(s,id)=>S.d[s].find(x=>x.id===id);
 // ---------- generic form dialog ----------
